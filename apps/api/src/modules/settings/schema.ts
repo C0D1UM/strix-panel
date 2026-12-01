@@ -1,4 +1,5 @@
 import { SCAN_TARGETS_HARD_LIMIT } from '@strix-panel/shared'
+import { MAX_MODEL_ID_LENGTH, MAX_MODEL_LABEL_LENGTH } from '@strix-panel/shared/models'
 import { t } from 'elysia'
 
 const BudgetWindow = t.Union([
@@ -9,6 +10,11 @@ const BudgetWindow = t.Union([
 ])
 // Same bounds as a user's budget (PATCH /admin/users/:id/budget).
 const Usd = t.Number({ minimum: 0, maximum: 100_000 })
+const ModelId = t.String({ minLength: 1, maxLength: MAX_MODEL_ID_LENGTH })
+const CustomModel = t.Object(
+  { id: ModelId, label: t.String({ minLength: 1, maxLength: MAX_MODEL_LABEL_LENGTH }) },
+  { additionalProperties: false },
+)
 
 export const SettingsResponse = t.Object({
   auth: t.Object({
@@ -23,6 +29,11 @@ export const SettingsResponse = t.Object({
   }),
   scans: t.Object({
     maxTargets: t.Integer(),
+  }),
+  models: t.Object({
+    enabled: t.Array(t.String()),
+    custom: t.Array(t.Object({ id: t.String(), label: t.String() })),
+    default: t.String(),
   }),
 })
 
@@ -53,6 +64,17 @@ export const SettingsPatchBody = t.Object(
       t.Object(
         {
           maxTargets: t.Optional(t.Integer({ minimum: 1, maximum: SCAN_TARGETS_HARD_LIMIT })),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    // Checked as a whole after merging with the stored values (checkModelSettings).
+    models: t.Optional(
+      t.Object(
+        {
+          enabled: t.Optional(t.Array(ModelId, { maxItems: 100 })),
+          custom: t.Optional(t.Array(CustomModel, { maxItems: 100 })),
+          default: t.Optional(t.String({ maxLength: MAX_MODEL_ID_LENGTH })),
         },
         { additionalProperties: false },
       ),

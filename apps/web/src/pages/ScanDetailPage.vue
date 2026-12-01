@@ -166,8 +166,9 @@ const codeLocations = (report: Record<string, unknown>): string[] => {
             </li>
           </ul>
           <p class="mt-2 text-xs text-fg-muted">
-            <span class="capitalize">{{ scan.scanMode }}</span> scan · by {{ scan.owner.name
-            }}<template v-if="scan.owner.removed"> (removed)</template>
+            <span class="capitalize">{{ scan.scanMode }}</span> scan ·
+            <span data-testid="scan-model" :title="scan.model">{{ scan.modelLabel }}</span> · by
+            {{ scan.owner.name }}<template v-if="scan.owner.removed"> (removed)</template>
             <template v-if="scan.runName"> · run {{ scan.runName }}</template>
           </p>
         </div>

@@ -5,11 +5,13 @@ import { loadPublicConfig, publicConfig } from '../src/lib/public-config'
 
 const post = vi.fn()
 const budgetGet = vi.fn()
+const modelsGet = vi.fn()
 vi.mock('../src/lib/api', () => ({
   api: {
     v1: {
       scans: { post: (body: unknown) => post(body) },
       me: { budget: { get: () => budgetGet() } },
+      models: { get: () => modelsGet() },
     },
   },
 }))
@@ -34,10 +36,16 @@ const limited = (remainingUsd: number, limitUsd = 50) => ({
   spentUsd: limitUsd - remainingUsd,
 })
 
+const GLM = { id: 'openrouter/z-ai/glm-5.3', label: 'GLM-5.3 (OpenRouter)' }
+const OPUS = { id: 'anthropic/claude-opus-5-5', label: 'Claude Opus 5.5 (Anthropic)' }
+const oneModel = { models: [GLM], defaultModel: GLM.id, workerReady: true }
+
 beforeEach(() => {
   post.mockReset()
   budgetGet.mockReset()
   budgetGet.mockResolvedValue({ data: unlimited, error: null })
+  modelsGet.mockReset()
+  modelsGet.mockResolvedValue({ data: oneModel, error: null })
   publicConfig.value = null
   vi.mocked(loadPublicConfig).mockClear()
 })
@@ -77,12 +85,14 @@ test('rejects a non-positive budget', async () => {
 test('submits normalized targets, defaulting to deep mode with no budget', async () => {
   post.mockResolvedValue({ data: { id: 's1' }, error: null })
   const wrapper = mount(NewScanForm)
+  await flushPromises()
   await wrapper.find('input[type="url"]').setValue('https://Example.com')
   await wrapper.find('form').trigger('submit')
   await vi.waitFor(() => expect(post).toHaveBeenCalled())
   expect(post.mock.calls.at(-1)![0]).toStrictEqual({
     targets: ['https://example.com/'],
     scanMode: 'deep',
+    model: GLM.id,
   })
   expect(wrapper.emitted('created')).toHaveLength(1)
 })
@@ -157,4 +167,57 @@ test('allows as many targets as the public config says, defaulting to 3', async 
   publicConfig.value = { scans: { maxTargets: 5 } } as unknown as typeof publicConfig.value
   await flushPromises()
   expect(wrapper.text()).toContain('1 of 5')
+})
+
+test('picks a model, preset to the default', async () => {
+  modelsGet.mockResolvedValue({
+    data: { models: [GLM, OPUS], defaultModel: OPUS.id, workerReady: true },
+    error: null,
+  })
+  post.mockResolvedValue({ data: { id: 's1' }, error: null })
+  const wrapper = mount(NewScanForm)
+  await flushPromises()
+  const select = wrapper.find<HTMLSelectElement>('[data-testid="model-select"]')
+  expect(select.element.value).toBe(OPUS.id)
+  await select.setValue(GLM.id)
+  await wrapper.find('input[type="url"]').setValue('https://example.com')
+  await wrapper.find('form').trigger('submit')
+  await vi.waitFor(() => expect(post).toHaveBeenCalled())
+  expect(post.mock.calls.at(-1)![0]).toMatchObject({ model: GLM.id })
+})
+
+test('shows the only model as text', async () => {
+  const wrapper = mount(NewScanForm)
+  await flushPromises()
+  expect(wrapper.find('[data-testid="model-select"]').exists()).toBe(false)
+  expect(wrapper.find('[data-testid="model-name"]').text()).toBe(GLM.label)
+})
+
+test('blocks starting when no model is set up', async () => {
+  modelsGet.mockResolvedValue({
+    data: { models: [], defaultModel: null, workerReady: true },
+    error: null,
+  })
+  const wrapper = mount(NewScanForm)
+  await flushPromises()
+  expect(wrapper.find('[data-testid="no-models"]').text()).toBe(
+    'No models are set up. Ask an admin.',
+  )
+  expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
+  await wrapper.find('input[type="url"]').setValue('https://example.com')
+  await wrapper.find('form').trigger('submit')
+  expect(post).not.toHaveBeenCalled()
+})
+
+test('says when the worker has not started yet', async () => {
+  modelsGet.mockResolvedValue({
+    data: { models: [], defaultModel: null, workerReady: false },
+    error: null,
+  })
+  const wrapper = mount(NewScanForm)
+  await flushPromises()
+  expect(wrapper.find('[data-testid="no-models"]').text()).toBe(
+    "The worker hasn't started yet. Try again in a moment.",
+  )
+  expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
 })

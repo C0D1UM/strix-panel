@@ -31,6 +31,7 @@ describe('settings service', () => {
         newUserWindow: 'month',
       },
       scans: { maxTargets: 3 },
+      models: { enabled: [], custom: [], default: '' },
     })
   })
 
@@ -85,6 +86,7 @@ describe('/api/v1/admin/settings', () => {
         newUserWindow: 'year',
       },
       scans: { maxTargets: 10 },
+      models: { enabled: [], custom: [], default: '' },
     }
     expect(patched.status).toBe(200)
     expect(await patched.json()).toEqual(expected)
@@ -140,5 +142,47 @@ describe('/api/v1/admin/settings', () => {
       scans: { maxTargets: number }
     }
     expect(config.scans).toEqual({ maxTargets: 7 })
+  })
+
+  test('models: PATCH then GET round-trips', async () => {
+    const admin = await signUp('first@example.com')
+    const models = {
+      enabled: ['openai/gpt-6-luna', 'azure/dep'],
+      custom: [{ id: 'azure/dep', label: 'Azure GPT' }],
+      default: 'azure/dep',
+    }
+    const res = await patch(admin.cookie, { models })
+    expect(res.status).toBe(200)
+    const got = await request('/api/v1/admin/settings', { headers: { cookie: admin.cookie } })
+    expect(((await got.json()) as { models: unknown }).models).toEqual(models)
+  })
+
+  test('models: rejects a default that is not enabled', async () => {
+    const admin = await signUp('first@example.com')
+    await updateSettings(
+      { models: { enabled: ['openai/gpt-6-luna'], default: 'openai/gpt-6-luna' } },
+      null,
+    )
+    const res = await patch(admin.cookie, { models: { enabled: ['anthropic/claude-opus-5-5'] } })
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('INVALID_SETTINGS')
+    expect((await getSettings()).models.enabled).toEqual(['openai/gpt-6-luna'])
+  })
+
+  test('models: rejects removing a custom model that is still enabled', async () => {
+    const admin = await signUp('first@example.com')
+    await updateSettings(
+      {
+        models: {
+          enabled: ['azure/dep'],
+          custom: [{ id: 'azure/dep', label: 'Azure GPT' }],
+          default: 'azure/dep',
+        },
+      },
+      null,
+    )
+    const res = await patch(admin.cookie, { models: { custom: [] } })
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('INVALID_SETTINGS')
   })
 })

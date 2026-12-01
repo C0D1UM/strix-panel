@@ -1,11 +1,13 @@
 import { createDb } from '@strix-panel/db'
 import { createReportWorker, createScanWorker } from '@strix-panel/db/queue'
+import { setLlmRuntime } from '@strix-panel/db/runtime'
 import { getSettings } from '@strix-panel/db/settings'
 import { env } from './env'
 import { createScanProcessor, markFailed } from './processor'
 import { createReportProcessor } from './report'
 import { createDockerSandboxes, sweepSandboxes } from './sandbox'
 import { createScanStore } from './scan-store'
+import { llmRuntimeFromEnv } from './strix/llm-env'
 
 const { db, pool } = createDb(env.DATABASE_URL)
 const store = createScanStore(db)
@@ -19,7 +21,11 @@ const processScan = createScanProcessor({
   tmpDir: env.STRIX_TMP_DIR,
   pollIntervalMs: env.STRIX_POLL_INTERVAL_MS,
   minScanBudgetUsd: async () => (await getSettings(db)).budget.minToStartUsd,
+  customModels: async () => (await getSettings(db)).models.custom,
 })
+
+// Which providers have keys (names only), so the API offers only models this worker can run.
+await setLlmRuntime(db, llmRuntimeFromEnv(env))
 
 const worker = createScanWorker(env.DATABASE_URL, processScan, {
   concurrency: env.WORKER_CONCURRENCY,

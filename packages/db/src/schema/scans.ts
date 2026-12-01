@@ -42,6 +42,8 @@ export const scan = pgTable(
     name: text('name'),
     targets: jsonb('targets').$type<ScanTarget[]>().notNull(),
     scanMode: text('scan_mode').$type<ScanMode>().notNull(),
+    // Strix model (STRIX_LLM). Scans created before models were selectable were backfilled with GLM-5.3.
+    model: text('model').notNull(),
     instruction: text('instruction'),
     maxBudgetUsd: numeric('max_budget_usd', { precision: 10, scale: 2, mode: 'number' }),
     status: text('status').$type<ScanStatus>().notNull().default('queued'),

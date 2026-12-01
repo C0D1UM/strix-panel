@@ -197,6 +197,7 @@ export async function seedSampleScan(userId: string): Promise<SeedSampleResult> 
         name: SAMPLE_SCAN_NAME,
         targets: [{ type: 'url', value: TARGET }],
         scanMode: 'standard',
+        model: 'openrouter/z-ai/glm-5.3',
         instruction: 'Focus on authorization and injection. Test account: demo / demo-password.',
         maxBudgetUsd: 5,
         status: 'completed',

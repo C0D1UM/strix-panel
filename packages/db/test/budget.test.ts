@@ -24,6 +24,7 @@ const addScan = (userId: string, costUsd: number, createdAt: string, status = 'c
     userId,
     targets: [{ type: 'url', value: 'https://example.com/' }],
     scanMode: 'quick',
+    model: 'openrouter/z-ai/glm-5.3',
     status: status as 'completed',
     costUsd,
     createdAt: new Date(createdAt),

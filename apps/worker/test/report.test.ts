@@ -31,6 +31,7 @@ async function setup(options: { status?: 'completed' | 'failed'; runFiles?: bool
       userId,
       targets: [{ type: 'url', value: 'https://example.com/' }],
       scanMode: 'quick',
+      model: 'openrouter/z-ai/glm-5.3',
       status: options.status ?? 'completed',
       runName: 'example-com_ab12',
     })

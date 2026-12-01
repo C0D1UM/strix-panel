@@ -39,6 +39,12 @@ export class ConflictError extends AppError {
   }
 }
 
+export class ServiceUnavailableError extends AppError {
+  constructor(code: string, message: string) {
+    super(503, code, message)
+  }
+}
+
 export function errorBody(code: string, message: string) {
   return { error: { code, message } }
 }

@@ -11,7 +11,8 @@ import { db } from '../src/lib/db'
 import { env } from '../src/lib/env'
 import { reportQueue, scanQueue } from '../src/lib/queue'
 import { updateSettings } from '../src/modules/settings/service'
-import { request, signUp } from './helpers'
+import { setLlmRuntime } from '@strix-panel/db/runtime'
+import { clearModels, GLM, request, setupModels, signUp } from './helpers'
 
 let admin: string
 let alice: string
@@ -24,7 +25,9 @@ beforeEach(async () => {
   admin = (await signUp('admin@example.com')).cookie
   alice = (await signUp('alice@example.com')).cookie
   bob = (await signUp('bob@example.com')).cookie
+  await setupModels()
 })
+afterEach(clearModels)
 
 const body = (over: Record<string, unknown> = {}) =>
   JSON.stringify({ targets: ['https://example.com'], scanMode: 'quick', ...over })
@@ -484,6 +487,73 @@ describe('POST /api/v1/scans/:id/stop', () => {
   })
 })
 
+describe('models on POST /api/v1/scans', () => {
+  const OPUS = 'anthropic/claude-opus-5-5'
+
+  test('stores the default model when none is given', async () => {
+    const { res, scan } = await create(alice)
+    expect(res.status).toBe(201)
+    expect(scan).toMatchObject({ model: GLM, modelLabel: 'GLM-5.3 (OpenRouter)' })
+  })
+
+  test('stores the chosen model', async () => {
+    await setLlmRuntime(db, {
+      providers: ['openrouter', 'anthropic'],
+      hasFallbackKey: false,
+      fallbackModel: null,
+    })
+    await updateSettings({ models: { enabled: [GLM, OPUS], default: GLM } }, null)
+    const { res, scan } = await create(alice, { model: OPUS })
+    expect(res.status).toBe(201)
+    expect(scan.model).toBe(OPUS)
+  })
+
+  test('refuses a model that is not enabled', async () => {
+    const { res, scan } = await create(alice, { model: OPUS })
+    expect(res.status).toBe(400)
+    expect(scan.error).toMatchObject({ code: 'MODEL_UNAVAILABLE' })
+  })
+
+  test('refuses when no model is set up', async () => {
+    await clearModels()
+    await setLlmRuntime(db, {
+      providers: ['openrouter'],
+      hasFallbackKey: false,
+      fallbackModel: null,
+    })
+    const { res, scan } = await create(alice)
+    expect(res.status).toBe(400)
+    expect(scan.error).toMatchObject({ code: 'NO_MODEL_AVAILABLE' })
+  })
+
+  test("refuses the worker's STRIX_LLM when no key backs it", async () => {
+    await clearModels()
+    await setLlmRuntime(db, {
+      providers: [],
+      hasFallbackKey: false,
+      fallbackModel: 'openai/legacy',
+    })
+    const { res, scan } = await create(alice)
+    expect(res.status).toBe(400)
+    expect(scan.error).toMatchObject({ code: 'NO_MODEL_AVAILABLE' })
+  })
+
+  test('says so when no worker has started yet', async () => {
+    await db.delete(schema.runtimeState)
+    const { res, scan } = await create(alice)
+    expect(res.status).toBe(503)
+    expect(scan.error).toMatchObject({ code: 'WORKER_NOT_READY' })
+  })
+
+  test("uses the worker's STRIX_LLM while no model is enabled", async () => {
+    await clearModels()
+    await setLlmRuntime(db, { providers: [], hasFallbackKey: true, fallbackModel: 'openai/legacy' })
+    const { res, scan } = await create(alice)
+    expect(res.status).toBe(201)
+    expect(scan.model).toBe('openai/legacy')
+  })
+})
+
 describe('POST /api/v1/scans/:id/resume', () => {
   const resume = (id: string, cookie: string) =>
     request(`/api/v1/scans/${id}/resume`, { method: 'POST', headers: { cookie } })
@@ -499,6 +569,35 @@ describe('POST /api/v1/scans/:id/resume', () => {
     (await db.select().from(schema.scanEvent).where(eq(schema.scanEvent.scanId, id))).map(
       (e) => e.message,
     )
+
+  test('keeps a model that has since been disabled', async () => {
+    const { scan } = await create(alice)
+    await end(scan.id)
+    await setupModels('openai/gpt-6-luna', { providers: ['openai', 'openrouter'] })
+    const res = await resume(scan.id, alice)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { model: string }).model).toBe(GLM)
+  })
+
+  test('says so when no worker has started yet', async () => {
+    const { scan } = await create(alice)
+    await end(scan.id)
+    await db.delete(schema.runtimeState)
+    const res = await resume(scan.id, alice)
+    expect(res.status).toBe(503)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('WORKER_NOT_READY')
+  })
+
+  test("refuses when the worker has no key for the scan's model", async () => {
+    const { scan } = await create(alice)
+    await end(scan.id)
+    await setLlmRuntime(db, { providers: [], hasFallbackKey: false, fallbackModel: null })
+    const res = await resume(scan.id, alice)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({
+      error: { code: 'MODEL_UNAVAILABLE', message: 'No API key for OpenRouter' },
+    })
+  })
 
   test('a scan that failed before Strix started is queued again with a fresh job', async () => {
     const { scan } = await create(alice)

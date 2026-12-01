@@ -7,9 +7,15 @@ import { session } from '../src/lib/session'
 
 const get = vi.fn()
 const patch = vi.fn()
+const catalogGet = vi.fn()
 vi.mock('../src/lib/api', () => ({
   api: {
-    v1: { admin: { settings: { get: () => get(), patch: (body: unknown) => patch(body) } } },
+    v1: {
+      admin: {
+        settings: { get: () => get(), patch: (body: unknown) => patch(body) },
+        models: { get: () => catalogGet() },
+      },
+    },
   },
 }))
 vi.mock('../src/lib/public-config', () => ({ reloadPublicConfig: vi.fn() }))
@@ -23,6 +29,32 @@ const saved = {
     newUserWindow: 'month',
   },
   scans: { maxTargets: 3 },
+  models: { enabled: [] as string[], custom: [] as { id: string; label: string }[], default: '' },
+}
+const GLM = 'openrouter/z-ai/glm-5.3'
+const OPUS = 'anthropic/claude-opus-5-5'
+const catalog = {
+  builtIn: [
+    { id: GLM, label: 'GLM-5.3', providerLabel: 'OpenRouter', recommended: true, status: 'ready' },
+    {
+      id: OPUS,
+      label: 'Claude Opus 5.5',
+      providerLabel: 'Anthropic',
+      recommended: false,
+      status: 'fallback_key',
+    },
+    {
+      id: 'openai/gpt-6-luna',
+      label: 'GPT-6 Luna',
+      providerLabel: 'OpenAI',
+      recommended: false,
+      status: 'no_key',
+    },
+  ],
+  custom: [],
+  providers: [{ id: 'openrouter', label: 'OpenRouter', envVars: ['OPENROUTER_API_KEY'] }],
+  fallbackModel: 'openai/legacy',
+  workerSeenAt: '2026-12-01T00:00:00.000Z',
 }
 const Empty = { template: '<div />' }
 const router = createRouter({
@@ -36,6 +68,7 @@ const router = createRouter({
 beforeEach(async () => {
   session.value = { user: { id: 'me' } } as unknown as typeof session.value
   get.mockResolvedValue({ data: structuredClone(saved), error: null })
+  catalogGet.mockResolvedValue({ data: structuredClone(catalog), error: null })
   patch.mockReset()
   await router.push('/admin/settings')
 })
@@ -56,7 +89,9 @@ const mountPage = async () => {
   return wrapper
 }
 type Wrapper = Awaited<ReturnType<typeof mountPage>>
-const switches = (w: Wrapper) => w.findAll('[role="switch"]')
+// The settings switches, not the per-model ones.
+const switches = (w: Wrapper) =>
+  w.findAll('[role="switch"]').filter((s) => !s.attributes('id')?.startsWith('model-'))
 const saveBar = (w: Wrapper) => w.find('[data-testid="save-bar"]')
 
 test('shows the sign-up section in the outline and the saved values', async () => {
@@ -203,4 +238,55 @@ test('a failed load shows an inline error', async () => {
   const wrapper = await mountPage()
   expect(wrapper.get('[role="alert"]').text()).toBe('Could not load settings.')
   wrapper.unmount()
+})
+
+const modelRow = (w: Wrapper, id: string) => w.find(`[data-testid="model-row"][data-model="${id}"]`)
+
+test('models: shows key status per model and the fallback note', async () => {
+  const w = await mountPage()
+  expect(modelRow(w, GLM).find('[data-testid="model-status"]').text()).toBe('Key set')
+  expect(modelRow(w, OPUS).find('[data-testid="model-status"]').text()).toBe('Fallback key set')
+  expect(modelRow(w, 'openai/gpt-6-luna').find('[data-testid="model-status"]').text()).toBe(
+    'No key',
+  )
+  expect(w.find('[data-testid="fallback-note"]').text()).toBe(
+    "Scans use openai/legacy from the worker's STRIX_LLM until you enable a model.",
+  )
+  w.unmount()
+})
+
+test('models: enabling sets the default, and disabling the default moves it', async () => {
+  patch.mockImplementation(async (body: { models: unknown }) => ({
+    data: {
+      ...structuredClone(saved),
+      models: { ...saved.models, ...JSON.parse(JSON.stringify(body.models)) },
+    },
+    error: null,
+  }))
+  const w = await mountPage()
+  await modelRow(w, GLM).find('[role="switch"]').trigger('click')
+  await modelRow(w, OPUS).find('[role="switch"]').trigger('click')
+  expect(w.find('[data-testid="fallback-note"]').exists()).toBe(false)
+  await modelRow(w, GLM).find('[role="switch"]').trigger('click')
+  await w.find('[data-testid="save"]').trigger('click')
+  await flushPromises()
+  expect(patch).toHaveBeenCalledWith({ models: { enabled: [OPUS], default: OPUS } })
+  w.unmount()
+})
+
+test('models: adds and removes a custom model', async () => {
+  const w = await mountPage()
+  await w.find('[data-testid="new-model-id"]').setValue('bad id')
+  await w.find('[data-testid="add-model"]').trigger('submit')
+  expect(w.find('[data-testid="add-model-error"]').exists()).toBe(true)
+  await w.find('[data-testid="new-model-id"]').setValue('azure/my-dep')
+  await w.find('[data-testid="new-model-label"]').setValue('Azure GPT')
+  await w.find('[data-testid="add-model"]').trigger('submit')
+  const row = modelRow(w, 'azure/my-dep')
+  expect(row.text()).toContain('Azure GPT')
+  expect(row.find('[role="switch"]').attributes('aria-checked')).toBe('true')
+  await row.find('[data-testid="remove-model"]').trigger('click')
+  expect(modelRow(w, 'azure/my-dep').exists()).toBe(false)
+  expect(saveBar(w).exists()).toBe(false)
+  w.unmount()
 })

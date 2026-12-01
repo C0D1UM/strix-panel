@@ -6,6 +6,7 @@ import { configModule } from './modules/config'
 import { dashboardModule } from './modules/dashboard'
 import { healthModule } from './modules/health'
 import { meModule } from './modules/me'
+import { modelsModule } from './modules/models'
 import { scansModule } from './modules/scans'
 import { settingsModule } from './modules/settings'
 import { usersModule } from './modules/users'
@@ -53,6 +54,7 @@ export const app = new Elysia({ prefix: '/api' })
       .use(configModule)
       .use(meModule)
       .use(scansModule)
+      .use(modelsModule)
       .use(dashboardModule)
       .use(usersModule)
       .use(settingsModule),
