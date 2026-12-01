@@ -67,18 +67,30 @@ const num = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : 0
 const str = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
 
+// Strix 1.8 (Agents SDK usage) writes input_tokens_details as a list of totals; older versions as one object.
+function cachedTokens(usage: Record<string, unknown>): number {
+  const details = usage.input_tokens_details
+  if (Array.isArray(details)) {
+    return details.reduce<number>(
+      (sum, entry) => sum + num((entry as Record<string, unknown> | null)?.cached_tokens),
+      0,
+    )
+  }
+  const cached = (details as Record<string, unknown> | null | undefined)?.cached_tokens
+  return num(cached ?? usage.cached_tokens)
+}
+
 function parseRunRecord(raw: unknown): StrixRunRecord | null {
   if (!raw || typeof raw !== 'object') return null
   const record = raw as Record<string, unknown>
   const usage = (record.llm_usage ?? {}) as Record<string, unknown>
-  const inputDetails = (usage.input_tokens_details ?? {}) as Record<string, unknown>
   return {
     status: str(record.status) ?? 'running',
     usage: {
       requests: num(usage.requests),
       inputTokens: num(usage.input_tokens),
       outputTokens: num(usage.output_tokens),
-      cachedTokens: num(inputDetails.cached_tokens ?? usage.cached_tokens),
+      cachedTokens: cachedTokens(usage),
       cost: num(usage.cost),
     },
   }

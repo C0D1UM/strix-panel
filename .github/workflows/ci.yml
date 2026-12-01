@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly rebuild without cache, so a new Strix 1.8.x patch meets the contract check even with no PRs.
+  schedule:
+    - cron: '0 3 * * 1'
   # Reused by release.yml so a tag is only released after the same checks pass.
   workflow_call:
 
@@ -41,3 +44,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose build
+
+  # Has the Strix the worker image installs (latest 1.8.x) write a run with its own writer classes, then checks the
+  # worker parses it (apps/worker/contract/). No LLM, no sandbox, no secrets.
+  strix-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the worker image
+        run: |
+          flags=""
+          if [ "${{ github.event_name }}" = "schedule" ]; then flags="--no-cache --pull"; fi
+          docker build $flags -f docker/worker.Dockerfile -t strix-panel-worker:contract .
+      - name: Check Strix output contract
+        run: docker run --rm --entrypoint apps/worker/contract/run.sh strix-panel-worker:contract

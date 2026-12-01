@@ -49,6 +49,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          # Reinstall Strix (worker only): a cached layer could hold an older 1.8.x than the one CI checked.
+          build-args: ${{ matrix.image == 'worker' && format('STRIX_REFRESH={0}', github.run_id) || '' }}
       - name: Summary
         env:
           TAGS: ${{ steps.meta.outputs.tags }}

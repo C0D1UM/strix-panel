@@ -22,7 +22,11 @@ ENV UV_TOOL_DIR=/opt/uv/tools \
     UV_PYTHON_INSTALL_DIR=/opt/uv/python
 # Empty = latest 1.8.x (the minor the panel is tested against). Pin one with --build-arg STRIX_VERSION=1.8.0.
 ARG STRIX_VERSION=
-RUN if [ -n "$STRIX_VERSION" ]; then spec="==$STRIX_VERSION"; else spec=">=1.8,<1.9"; fi \
+# Any new value reinstalls Strix instead of reusing a cached layer. Release builds set it, so the image ships the
+# newest 1.8.x, the same one CI's contract check just tested. Empty locally, where the cache is fine.
+ARG STRIX_REFRESH=
+RUN echo "strix refresh: ${STRIX_REFRESH:-none}" \
+    && if [ -n "$STRIX_VERSION" ]; then spec="==$STRIX_VERSION"; else spec=">=1.8,<1.9"; fi \
     && uv tool install --python 3.12 "strix-agent$spec" \
     && strix --version
 # PDF reports use Strix's own renderer through this interpreter. Fail the build if that module is gone.
