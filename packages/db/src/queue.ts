@@ -6,6 +6,8 @@ import {
   createPostgresBackend,
   runMigrations,
   type Job,
+  type JobProgress,
+  type PostgresConnectionOptions,
   type PostgresQueueBackend,
 } from 'bullmq'
 import type { PoolClient } from 'pg'
@@ -23,11 +25,16 @@ export type ScanJob = Job<ScanJobData>
 const connection = (connectionString: string) => ({ connectionString, schema: QUEUE_SCHEMA })
 
 export function createScanQueue(connectionString: string) {
-  return new Queue<ScanJobData, void, string, ScanJobData, void, string, PostgresQueueBackend>(
-    SCAN_QUEUE,
-    { connection: connection(connectionString) },
-    createPostgresBackend,
-  )
+  return new Queue<
+    ScanJobData,
+    void,
+    string,
+    ScanJobData,
+    void,
+    string,
+    PostgresQueueBackend,
+    PostgresConnectionOptions
+  >(SCAN_QUEUE, { connection: connection(connectionString) }, createPostgresBackend)
 }
 
 export type ScanQueue = ReturnType<typeof createScanQueue>
@@ -58,7 +65,14 @@ export function createScanWorker(
   processor: (job: ScanJob) => Promise<void>,
   options: { concurrency?: number; autorun?: boolean } = {},
 ) {
-  return new Worker<ScanJobData, void, string, PostgresQueueBackend>(
+  return new Worker<
+    ScanJobData,
+    void,
+    string,
+    PostgresQueueBackend,
+    JobProgress,
+    PostgresConnectionOptions
+  >(
     SCAN_QUEUE,
     processor,
     { connection: connection(connectionString), ...options },
@@ -77,11 +91,16 @@ export interface ReportJobData {
 export type ReportJob = Job<ReportJobData>
 
 export function createReportQueue(connectionString: string) {
-  return new Queue<ReportJobData, void, string, ReportJobData, void, string, PostgresQueueBackend>(
-    REPORT_QUEUE,
-    { connection: connection(connectionString) },
-    createPostgresBackend,
-  )
+  return new Queue<
+    ReportJobData,
+    void,
+    string,
+    ReportJobData,
+    void,
+    string,
+    PostgresQueueBackend,
+    PostgresConnectionOptions
+  >(REPORT_QUEUE, { connection: connection(connectionString) }, createPostgresBackend)
 }
 
 export type ReportQueue = ReturnType<typeof createReportQueue>
@@ -115,7 +134,14 @@ export function createReportWorker(
   processor: (job: ReportJob) => Promise<void>,
   options: { concurrency?: number; autorun?: boolean } = {},
 ) {
-  return new Worker<ReportJobData, void, string, PostgresQueueBackend>(
+  return new Worker<
+    ReportJobData,
+    void,
+    string,
+    PostgresQueueBackend,
+    JobProgress,
+    PostgresConnectionOptions
+  >(
     REPORT_QUEUE,
     processor,
     { connection: connection(connectionString), ...options },

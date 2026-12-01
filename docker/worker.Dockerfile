@@ -20,9 +20,9 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 ENV UV_TOOL_DIR=/opt/uv/tools \
     UV_TOOL_BIN_DIR=/usr/local/bin \
     UV_PYTHON_INSTALL_DIR=/opt/uv/python
-# Empty = latest 1.x. Pin one with --build-arg STRIX_VERSION=1.6.2.
+# Empty = latest 1.8.x (the minor the panel is tested against). Pin one with --build-arg STRIX_VERSION=1.8.0.
 ARG STRIX_VERSION=
-RUN if [ -n "$STRIX_VERSION" ]; then spec="==$STRIX_VERSION"; else spec=">=1,<2"; fi \
+RUN if [ -n "$STRIX_VERSION" ]; then spec="==$STRIX_VERSION"; else spec=">=1.8,<1.9"; fi \
     && uv tool install --python 3.12 "strix-agent$spec" \
     && strix --version
 # PDF reports use Strix's own renderer through this interpreter. Fail the build if that module is gone.

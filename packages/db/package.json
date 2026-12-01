@@ -20,12 +20,12 @@
   },
   "dependencies": {
     "@strix-panel/shared": "workspace:*",
-    "bullmq": "6.3.8",
-    "drizzle-orm": "0.45.3",
-    "pg": "8.23.0"
+    "bullmq": "6.7.10",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1"
   },
   "devDependencies": {
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.4.5",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11"
   }
