@@ -22,11 +22,26 @@ const submitting = ref(false)
 const error = ref<string | null>(null)
 const touched = ref(false)
 const myBudget = ref<MyBudget | null>(null)
+// Null until loaded (or if loading failed: the API then picks the default).
+const models = ref<{ id: string; label: string }[] | null>(null)
+const model = ref('')
+const workerReady = ref(true)
+
+async function loadModels() {
+  const { data } = await api.v1.models.get()
+  if (!data) return
+  models.value = data.models
+  model.value = data.defaultModel ?? ''
+  workerReady.value = data.workerReady
+}
 
 onMounted(async () => {
   void loadPublicConfig()
+  void loadModels()
   myBudget.value = await loadMyBudget()
 })
+
+const noModels = computed(() => models.value !== null && models.value.length === 0)
 
 // The default until the public config loads; the API enforces the real setting either way.
 const maxTargets = computed(
@@ -52,7 +67,10 @@ const budgetError = computed(() => {
 })
 const canSubmit = computed(
   () =>
-    parsed.value.errors.length === 0 && budgetError.value === null && blockReason.value === null,
+    parsed.value.errors.length === 0 &&
+    budgetError.value === null &&
+    blockReason.value === null &&
+    !noModels.value,
 )
 
 const inputClass =
@@ -70,6 +88,7 @@ async function submit() {
     scanMode: scanMode.value,
     // Unset fields are left out, not undefined: in a multipart request Eden would send them as "undefined".
     ...(trimmedName && { name: trimmedName }),
+    ...(model.value && { model: model.value }),
     ...(trimmedInstruction && { instruction: trimmedInstruction }),
     ...(budgetValue.value !== null && { maxBudgetUsd: budgetValue.value }),
   })
@@ -113,6 +132,19 @@ async function submit() {
         </option>
       </select>
     </label>
+
+    <label v-if="models && models.length > 1" class="block text-sm font-medium">
+      Model
+      <select v-model="model" data-testid="model-select" :class="inputClass" class="h-10">
+        <option v-for="option in models" :key="option.id" :value="option.id">
+          {{ option.label }}
+        </option>
+      </select>
+    </label>
+    <div v-else-if="models && models.length === 1" class="text-sm">
+      <span class="font-medium">Model</span>
+      <p data-testid="model-name" class="mt-1.5 text-fg-muted">{{ models[0]!.label }}</p>
+    </div>
 
     <label class="block text-sm font-medium">
       Instructions <span class="font-normal text-fg-muted">(optional)</span>
@@ -181,11 +213,24 @@ async function submit() {
       {{ blockReason }}
     </p>
 
+    <p
+      v-if="noModels"
+      data-testid="no-models"
+      class="flex gap-2 rounded-md bg-surface-sunken px-3 py-2.5 text-sm text-fg-muted"
+    >
+      <span class="icon-[lucide--bot-off] mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      {{
+        workerReady
+          ? 'No models are set up. Ask an admin.'
+          : "The worker hasn't started yet. Try again in a moment."
+      }}
+    </p>
+
     <div class="flex justify-end pt-2">
       <AppButton
         type="submit"
         :loading="submitting"
-        :disabled="blockReason !== null || (touched && !canSubmit)"
+        :disabled="blockReason !== null || noModels || (touched && !canSubmit)"
       >
         <span class="icon-[lucide--play] size-4" aria-hidden="true" />
         Start scan

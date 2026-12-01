@@ -31,6 +31,7 @@ test('scan findings are unique per scan and Strix id, and cascade with the scan'
       userId: owner!.id,
       targets: [{ type: 'url', value: 'https://example.com/' }],
       scanMode: 'quick',
+      model: 'openrouter/z-ai/glm-5.3',
     })
     .returning()
   expect(scan!.status).toBe('queued')

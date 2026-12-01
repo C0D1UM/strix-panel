@@ -21,6 +21,8 @@ JSON
 write_run running 1 1000 200 100 0.0123
 echo '{"statuses":{"root":"running"},"names":{"root":"StrixAgent"},"parent_of":{"root":null},"errors":{}}' > "$run/.state/agents.json"
 echo "startup line"
+# After the startup writes, so it doesn't shift when the worker first sees them.
+printf '%s\n' "${STRIX_LLM:-}" "${LLM_API_KEY:-}" "${OPENROUTER_API_KEY:-unset}" > llm.txt
 
 case "${FAKE_STRIX_SCENARIO:-completed}" in
   completed)

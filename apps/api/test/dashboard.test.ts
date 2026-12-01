@@ -43,6 +43,7 @@ const insertScan = (owner: string, seed: ScanSeed = {}) =>
     userId: owner,
     targets: [{ type: 'url', value: 'https://example.com/' }],
     scanMode: 'quick',
+    model: 'openrouter/z-ai/glm-5.3',
     status: 'completed',
     ...seed,
   })

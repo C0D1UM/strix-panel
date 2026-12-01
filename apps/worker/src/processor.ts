@@ -12,6 +12,7 @@ import {
   remainingBudget,
 } from '@strix-panel/shared'
 import { scanTargetFilePath } from '@strix-panel/shared/env'
+import { type CustomModel, modelDisplayName } from '@strix-panel/shared/models'
 import { createWriteStream } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -19,6 +20,7 @@ import { createDockerSandboxes, removeSandboxes, SANDBOX_RUN_TYPE, type Sandboxe
 import type { ScanRow, ScanStore } from './scan-store'
 import { buildStrixArgs } from './strix/args'
 import { diffRunState } from './strix/diff'
+import { buildLlmEnv } from './strix/llm-env'
 import { findRunDir, readReport, readRunState, type RunState } from './strix/run-dir'
 
 export interface ProcessorOptions {
@@ -33,6 +35,8 @@ export interface ProcessorOptions {
   pollIntervalMs: number
   // What a user with a budget must have left when their scan starts (Admin → Settings), read at each start.
   minScanBudgetUsd: () => Promise<number>
+  // Custom models from Admin → Settings, to name the scan's model in the feed.
+  customModels?: () => Promise<readonly CustomModel[]>
   // Environment for the Strix process. Defaults to ours minus DATABASE_URL: the agent must not see DB credentials.
   env?: Record<string, string | undefined>
   // Strix's Docker containers, removed once a scan ends. Defaults to the docker CLI.
@@ -67,6 +71,17 @@ export function createScanProcessor(options: ProcessorOptions) {
   }
 
   async function run(scan: ScanRow): Promise<void> {
+    // The model's key, checked first: without it Strix can't do anything.
+    const llm = buildLlmEnv(scan.model, env)
+    if (!llm.ok) {
+      await store.setStatus(scan.id, 'failed', 'Scan failed', {
+        error: llm.error,
+        finishedAt: new Date(),
+      })
+      return
+    }
+    const custom = (await options.customModels?.()) ?? []
+    await store.addEvent(scan.id, `Model: ${modelDisplayName(scan.model, custom)}`)
     const cwd = join(options.workDir, scan.id)
     await mkdir(cwd, { recursive: true })
 
@@ -113,7 +128,7 @@ export function createScanProcessor(options: ProcessorOptions) {
     const proc = Bun.spawn(buildStrixArgs(options.strixBin, scan, options.uploadDir), {
       cwd,
       // Strix labels its sandbox containers with STRIX_RUN_*, so they can be found and removed afterwards.
-      env: { ...env, TMPDIR: tmpDir, STRIX_RUN_ID: scan.id, STRIX_RUN_TYPE: SANDBOX_RUN_TYPE },
+      env: { ...llm.env, TMPDIR: tmpDir, STRIX_RUN_ID: scan.id, STRIX_RUN_TYPE: SANDBOX_RUN_TYPE },
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',

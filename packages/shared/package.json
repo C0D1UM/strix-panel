@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./env": "./src/env.ts",
-    "./settings": "./src/settings.ts"
+    "./settings": "./src/settings.ts",
+    "./models": "./src/models.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

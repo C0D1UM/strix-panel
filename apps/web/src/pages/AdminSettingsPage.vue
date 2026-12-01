@@ -3,12 +3,14 @@ import { BUDGET_WINDOWS, formatBudgetUsd, SCAN_TARGETS_HARD_LIMIT } from '@strix
 import { diffSettings, type Settings } from '@strix-panel/shared/settings'
 import { computed, onMounted, onUnmounted, ref, toRaw } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import ModelSettings from '../components/ModelSettings.vue'
 import AppButton from '../components/ui/AppButton.vue'
 import AppDialog from '../components/ui/AppDialog.vue'
 import AppSwitch from '../components/ui/AppSwitch.vue'
 import { useToast } from '../composables/useToast'
 import { api } from '../lib/api'
 import { WINDOW_LABELS } from '../lib/budget'
+import type { ModelCatalog } from '../lib/models'
 import { reloadPublicConfig } from '../lib/public-config'
 import { session } from '../lib/session'
 
@@ -17,6 +19,7 @@ const SECTIONS = [
   { id: 'sign-up', title: 'Sign-up' },
   { id: 'budgets', title: 'Budgets' },
   { id: 'scans', title: 'Scans' },
+  { id: 'models', title: 'Models' },
 ] as const
 
 // Same bounds as the API (and a user's budget). Number inputs give '' when empty.
@@ -44,6 +47,7 @@ const router = useRouter()
 const { toast } = useToast()
 const saved = ref<Settings | null>(null)
 const draft = ref<Settings | null>(null)
+const catalog = ref<ModelCatalog | null>(null)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const saving = ref(false)
@@ -81,7 +85,13 @@ const leaveDialogOpen = computed({
   },
 })
 
+async function loadCatalog() {
+  const { data } = await api.v1.admin.models.get()
+  if (data) catalog.value = data
+}
+
 async function load() {
+  void loadCatalog()
   const { data, error } = await api.v1.admin.settings.get()
   loading.value = false
   if (error || !data) {
@@ -108,6 +118,8 @@ async function save() {
   saved.value = data
   draft.value = structuredClone(data)
   toast('Settings saved.')
+  // Statuses of newly added custom models.
+  void loadCatalog()
   // The sign-in page reads registrationEnabled and the new scan form maxTargets from the public config.
   void reloadPublicConfig()
 }
@@ -351,6 +363,15 @@ onUnmounted(() => {
               />
             </div>
           </div>
+        </section>
+
+        <section id="models" aria-labelledby="models-title" class="scroll-mt-10">
+          <h2 id="models-title" class="text-lg font-semibold">Models</h2>
+          <p class="mt-1 text-sm text-fg-muted">
+            The LLMs people can choose when they start a scan. Existing scans keep their model, also
+            when resumed.
+          </p>
+          <ModelSettings v-model="draft.models" :catalog="catalog" />
         </section>
       </div>
     </div>

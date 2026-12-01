@@ -1,5 +1,6 @@
 import { BUDGET_WINDOWS, type BudgetWindow } from './budget'
 import { SCAN_TARGETS_HARD_LIMIT } from './index'
+import type { ModelSettings } from './models'
 
 // Panel settings stored in the `setting` table and edited on Admin → Settings. Each field is one row keyed
 // `<section>.<field>`; a missing row means the default below.
@@ -24,6 +25,9 @@ export interface Settings {
     // keep theirs, also on resume.
     maxTargets: number
   }
+  // Models new scans may use and the default. Consistency (default enabled, ids known) is checked by the API with
+  // checkModelSettings; scans keep their own model.
+  models: ModelSettings
 }
 
 export type SettingsPatch = { [S in keyof Settings]?: Partial<Settings[S]> }
@@ -37,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
     newUserWindow: 'month',
   },
   scans: { maxTargets: 3 },
+  models: { enabled: [], custom: [], default: '' },
 }
 
 // Fields limited to a fixed set of values. A stored value outside it falls back to the default.
@@ -47,6 +52,23 @@ const ALLOWED_VALUES: Record<string, readonly unknown[]> = {
 // Whole-number fields and their bounds. A stored value outside them falls back to the default.
 const INTEGER_RANGES: Record<string, readonly [number, number]> = {
   'scans.maxTargets': [1, SCAN_TARGETS_HARD_LIMIT],
+}
+
+const isStringArray = (value: unknown) =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string')
+
+// Fields whose type `typeof` can't check. A stored value that fails falls back to the default.
+const VALIDATORS: Record<string, (value: unknown) => boolean> = {
+  'models.enabled': isStringArray,
+  'models.custom': (value) =>
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as Record<string, unknown>).id === 'string' &&
+        typeof (item as Record<string, unknown>).label === 'string',
+    ),
 }
 
 function inRange(key: string, value: unknown): boolean {
@@ -66,7 +88,8 @@ export function mergeSettings(rows: readonly { key: string; value: unknown }[]):
     const [section, field, ...rest] = key.split('.')
     const target = section === undefined ? undefined : sections[section]
     if (rest.length > 0 || !target || field === undefined || !(field in target)) continue
-    if (typeof target[field] !== typeof value) continue
+    const validate = VALIDATORS[key]
+    if (validate ? !validate(value) : typeof target[field] !== typeof value) continue
     if (ALLOWED_VALUES[key] && !ALLOWED_VALUES[key].includes(value)) continue
     if (!inRange(key, value)) continue
     target[field] = value
@@ -86,7 +109,10 @@ export function diffSettings(saved: Settings, draft: Settings): SettingsPatch {
   const patch: Record<string, Section> = {}
   for (const [section, fields] of Object.entries(draft as unknown as Sections)) {
     for (const [field, value] of Object.entries(fields ?? {})) {
-      if (before[section]?.[field] !== value) (patch[section] ??= {})[field] = value
+      // JSON comparison: some fields are arrays.
+      if (JSON.stringify(before[section]?.[field]) !== JSON.stringify(value)) {
+        ;(patch[section] ??= {})[field] = value
+      }
     }
   }
   return patch as SettingsPatch

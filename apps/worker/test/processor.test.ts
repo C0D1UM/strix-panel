@@ -6,6 +6,7 @@ import { exists, mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { LLM_PROVIDER_ENV_VARS } from '@strix-panel/shared/models'
 import { createScanProcessor, strixEnv } from '../src/processor'
 import type { Sandboxes } from '../src/sandbox'
 import { createScanStore } from '../src/scan-store'
@@ -36,12 +37,21 @@ async function createScan(
       userId,
       targets,
       scanMode: 'quick',
+      model: 'openrouter/z-ai/glm-5.3',
       status,
       maxBudgetUsd: 5,
     })
     .returning()
   return scan!
 }
+
+// Without any LLM keys from the shell running the tests.
+const testEnv = () =>
+  Object.fromEntries(
+    Object.entries(strixEnv()).filter(
+      ([key]) => key !== 'LLM_API_KEY' && !LLM_PROVIDER_ENV_VARS.includes(key),
+    ),
+  )
 
 async function processor(
   scenario: string,
@@ -66,7 +76,7 @@ async function processor(
     tmpDir,
     pollIntervalMs: 100,
     minScanBudgetUsd,
-    env: { ...strixEnv(), FAKE_STRIX_SCENARIO: scenario },
+    env: { ...testEnv(), OPENROUTER_API_KEY: 'or-key', FAKE_STRIX_SCENARIO: scenario },
     sigtermAfterMs: 2000,
     sigkillAfterMs: 4000,
   })
@@ -139,6 +149,24 @@ test('a completed run mirrors usage, agents, findings and the report', async () 
   // Strix labels its sandbox containers with the scan id, so they can be removed afterwards.
   const labels = (await Bun.file(join(workDir, scan.id, 'labels.txt')).text()).trim().split('\n')
   expect(labels).toEqual([scan.id, 'strix-panel'])
+  // The scan's model, with its provider's key as LLM_API_KEY and no other provider key.
+  const llm = (await Bun.file(join(workDir, scan.id, 'llm.txt')).text()).trim().split('\n')
+  expect(llm).toEqual(['openrouter/z-ai/glm-5.3', 'or-key', 'unset'])
+  expect((await events(scan.id)).map((e) => e.message)).toContain('Model: GLM-5.3 (OpenRouter)')
+})
+
+test('a scan whose model has no key fails without starting Strix', async () => {
+  const scan = await createScan()
+  await db
+    .update(schema.scan)
+    .set({ model: 'anthropic/claude-opus-5-5' })
+    .where(eq(schema.scan.id, scan.id))
+  const { workDir, process } = await processor('completed')
+  await process(scan.id)
+  const done = (await load(scan.id))!
+  expect(done.status).toBe('failed')
+  expect(done.error).toBe('No API key for Anthropic')
+  expect(await exists(join(workDir, scan.id, 'argv.txt'))).toBe(false)
 })
 
 test('a non-zero exit without completion fails the scan with the stderr tail', async () => {

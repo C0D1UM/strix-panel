@@ -18,6 +18,7 @@ import {
   type ScanTab,
 } from '@strix-panel/shared'
 import { reportPdfPath, scanUploadDir } from '@strix-panel/shared/env'
+import { type CustomModel, modelDisplayName } from '@strix-panel/shared/models'
 import { rm } from 'node:fs/promises'
 import { and, asc, count, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm'
 import type { AuthUser } from '../../lib/auth'
@@ -26,6 +27,7 @@ import { db } from '../../lib/db'
 import { env } from '../../lib/env'
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors'
 import { reportQueue, scanQueue } from '../../lib/queue'
+import { assertModelRunnable, resolveNewScanModel } from '../models/service'
 import { getSettings } from '../settings/service'
 import { parseScanTargets, writeTargetFiles } from './target-files'
 
@@ -38,6 +40,7 @@ export interface CreateScanInput {
   name?: string
   targets: (string | File)[]
   scanMode: ScanMode
+  model?: string
   instruction?: string
   maxBudgetUsd?: number
 }
@@ -55,12 +58,15 @@ function assertApproved(viewer: Scanner) {
   }
 }
 
-export function toScanDto(row: ScanRow, ownerRow: OwnerRow) {
+// `customModels` names custom models (Admin → Settings).
+export function toScanDto(row: ScanRow, ownerRow: OwnerRow, customModels: readonly CustomModel[]) {
   return {
     id: row.id,
     name: row.name,
     targets: row.targets,
     scanMode: row.scanMode,
+    model: row.model,
+    modelLabel: modelDisplayName(row.model, customModels),
     instruction: row.instruction,
     maxBudgetUsd: row.maxBudgetUsd,
     status: row.status,
@@ -108,6 +114,7 @@ async function findScan(viewer: Viewer, id: string) {
 export async function createScan(viewer: Scanner, input: CreateScanInput): Promise<ScanDto> {
   assertApproved(viewer)
   const { scans } = await getSettings()
+  const model = await resolveNewScanModel(input.model)
   const { targets, files } = await parseScanTargets(input.targets, scans.maxTargets)
   const budget = await assertCanStartScan(viewer.id)
   const remaining = remainingBudget(budget.limitUsd, budget.spentUsd)
@@ -130,6 +137,7 @@ export async function createScan(viewer: Scanner, input: CreateScanInput): Promi
           name: input.name?.trim() || null,
           targets,
           scanMode: input.scanMode,
+          model,
           instruction: input.instruction?.trim() || null,
           maxBudgetUsd: input.maxBudgetUsd ?? null,
         })
@@ -157,8 +165,8 @@ export async function createScan(viewer: Scanner, input: CreateScanInput): Promi
 }
 
 export async function getScan(viewer: Viewer, id: string): Promise<ScanDto> {
-  const row = await findScan(viewer, id)
-  return toScanDto(row.scan, row.owner)
+  const [row, settings] = await Promise.all([findScan(viewer, id), getSettings()])
+  return toScanDto(row.scan, row.owner, settings.models.custom)
 }
 
 export interface ListScansFilters {
@@ -188,7 +196,7 @@ export async function listScans(viewer: Viewer, filters: ListScansFilters) {
       : undefined,
     searchScans(filters.q),
   )
-  const [rows, byStatus] = await Promise.all([
+  const [rows, byStatus, settings] = await Promise.all([
     db
       .select({ scan: schema.scan, owner })
       .from(schema.scan)
@@ -204,6 +212,7 @@ export async function listScans(viewer: Viewer, filters: ListScansFilters) {
       .from(schema.scan)
       .where(where)
       .groupBy(schema.scan.status),
+    getSettings(),
   ])
   const counts = Object.fromEntries(SCAN_TABS.map((t) => [t, 0])) as Record<ScanTab, number>
   for (const { status, value } of byStatus) {
@@ -213,7 +222,7 @@ export async function listScans(viewer: Viewer, filters: ListScansFilters) {
     }
   }
   return {
-    items: rows.map((row) => toScanDto(row.scan, row.owner)),
+    items: rows.map((row) => toScanDto(row.scan, row.owner, settings.models.custom)),
     page,
     pageSize,
     total: counts[tab],
@@ -348,6 +357,7 @@ export async function resumeScan(viewer: Scanner, id: string): Promise<ScanDto> 
   const check = checkScanResume({ ...scan, agentCount: scan.agents.length })
   if (!check.ok) throw new ConflictError(check.code, check.message)
   await assertCanResumeScan(scan, viewer.id)
+  await assertModelRunnable(scan.model)
   if (!(await releaseScanJob(scanQueue, id))) {
     throw new ConflictError(
       'SCAN_NOT_RESUMABLE',

@@ -46,13 +46,12 @@ Uncomment and set these:
 
 ```sh
 BETTER_AUTH_SECRET=...         # make one with: openssl rand -base64 32
-STRIX_LLM=anthropic/claude-sonnet-5         # see https://docs.strix.ai/llm-providers/overview
-LLM_API_KEY=...
+OPENROUTER_API_KEY=...         # or another provider's key, see .env.example
 # Optional: the URL people open the panel at. Default: http://localhost:8080
 # BETTER_AUTH_URL=https://panel.example.com
 ```
 
-Everything else in `.env.example` is optional.
+Everything else in `.env.example` is optional. After you sign in, pick the models people can use on **Admin → Settings → Models**. The worker reports which providers have a key, so a model without one can't be chosen.
 
 ### 3. Start it
 
@@ -79,7 +78,7 @@ Database migrations run on their own at startup. A scan that is running while th
 
 ## Hacking on it
 
-You'll need [Bun](https://bun.sh) 1.3+ and Docker. To run real scans locally, also install the [Strix CLI](https://github.com/usestrix/strix) and set `STRIX_LLM` and `LLM_API_KEY`.
+You'll need [Bun](https://bun.sh) 1.3+ and Docker. To run real scans locally, also install the [Strix CLI](https://github.com/usestrix/strix) and set an LLM key (for example `OPENROUTER_API_KEY`) in `.env`.
 
 ```sh
 bun install                  # no .env needed: dev defaults use password login, Google off

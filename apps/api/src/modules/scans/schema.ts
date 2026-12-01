@@ -8,6 +8,7 @@ import {
   SCAN_TARGETS_HARD_LIMIT,
   SCAN_TABS,
 } from '@strix-panel/shared'
+import { MAX_MODEL_ID_LENGTH } from '@strix-panel/shared/models'
 import { t } from 'elysia'
 
 const Timestamp = t.String({ format: 'date-time' })
@@ -37,6 +38,9 @@ export const ScanResponse = t.Object({
   name: t.Nullable(t.String()),
   targets: t.Array(ScanTargetSchema),
   scanMode: t.UnionEnum(SCAN_MODES),
+  // STRIX_LLM of the scan, and its display name.
+  model: t.String(),
+  modelLabel: t.String(),
   instruction: t.Nullable(t.String()),
   maxBudgetUsd: t.Nullable(t.Number()),
   status: t.UnionEnum(SCAN_STATUSES),
@@ -73,6 +77,12 @@ export const CreateScanBody = t.Object({
       'In order: http(s) URLs and API spec files (.json, .yaml, .yml; OpenAPI, Swagger or Postman). Send multipart/form-data, repeating the targets field, when a file is included.',
   }),
   scanMode: t.UnionEnum(SCAN_MODES),
+  model: t.Optional(
+    t.String({
+      maxLength: MAX_MODEL_ID_LENGTH,
+      description: 'One of GET /api/v1/models; the default model when omitted.',
+    }),
+  ),
   instruction: t.Optional(t.String({ maxLength: MAX_SCAN_INSTRUCTION_LENGTH })),
   // Numeric: multipart sends every field as a string.
   maxBudgetUsd: t.Optional(t.Numeric({ exclusiveMinimum: 0, maximum: 100_000 })),

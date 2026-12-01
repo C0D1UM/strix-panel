@@ -65,3 +65,38 @@ test('diffSettings returns only changed fields', () => {
   expect(diffSettings(DEFAULT_SETTINGS, DEFAULT_SETTINGS)).toEqual({})
   expect(diffSettings(DEFAULT_SETTINGS, draft)).toEqual({ auth: { registrationEnabled: false } })
 })
+
+describe('models section', () => {
+  test('keeps valid lists', () => {
+    const merged = mergeSettings([
+      { key: 'models.enabled', value: ['openai/gpt-6-luna'] },
+      { key: 'models.custom', value: [{ id: 'azure/dep', label: 'Azure' }] },
+      { key: 'models.default', value: 'openai/gpt-6-luna' },
+    ])
+    expect(merged.models).toEqual({
+      enabled: ['openai/gpt-6-luna'],
+      custom: [{ id: 'azure/dep', label: 'Azure' }],
+      default: 'openai/gpt-6-luna',
+    })
+  })
+
+  test('falls back to the default for invalid values', () => {
+    const merged = mergeSettings([
+      { key: 'models.enabled', value: 'x' },
+      { key: 'models.custom', value: [{ id: 1 }] },
+      { key: 'models.default', value: 3 },
+    ])
+    expect(merged.models).toEqual(DEFAULT_SETTINGS.models)
+    expect(mergeSettings([{ key: 'models.enabled', value: [1] }]).models.enabled).toEqual([])
+  })
+
+  test('diffSettings compares lists by value', () => {
+    const same = structuredClone(DEFAULT_SETTINGS)
+    expect(diffSettings(DEFAULT_SETTINGS, same)).toEqual({})
+    const changed = structuredClone(DEFAULT_SETTINGS)
+    changed.models.enabled = ['openai/gpt-6-luna']
+    expect(diffSettings(DEFAULT_SETTINGS, changed)).toEqual({
+      models: { enabled: ['openai/gpt-6-luna'] },
+    })
+  })
+})

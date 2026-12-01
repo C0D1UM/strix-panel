@@ -72,6 +72,16 @@ services:
       <<: *app-env
       STRIX_LLM: ${STRIX_LLM:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      # One key per LLM provider. Only the worker gets them; each scan sees only its model's key.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      MOONSHOT_API_KEY: ${MOONSHOT_API_KEY:-}
+      AZURE_API_KEY: ${AZURE_API_KEY:-}
+      AZURE_API_BASE: ${AZURE_API_BASE:-}
+      AZURE_API_VERSION: ${AZURE_API_VERSION:-}
       STRIX_TMP_DIR: ${STRIX_TMP_DIR:-/var/lib/strix-panel/tmp}
     volumes:
       # WARNING: access to the Docker socket is root-equivalent on the host. Strix needs it to start

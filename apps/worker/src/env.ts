@@ -17,6 +17,18 @@ const schema = Type.Object({
   // Passed through to the Strix CLI with the rest of the environment.
   STRIX_LLM: Type.String({ default: '' }),
   LLM_API_KEY: Type.String({ default: '' }),
+  // Optional key per provider (LLM_PROVIDERS in @strix-panel/shared/models). Each scan gets only its model's key, as
+  // LLM_API_KEY; LLM_API_KEY above is the fallback for providers without one, and STRIX_LLM the model used while no
+  // model is enabled on Admin → Settings.
+  OPENAI_API_KEY: Type.String({ default: '' }),
+  ANTHROPIC_API_KEY: Type.String({ default: '' }),
+  OPENROUTER_API_KEY: Type.String({ default: '' }),
+  AI_GATEWAY_API_KEY: Type.String({ default: '' }),
+  DEEPSEEK_API_KEY: Type.String({ default: '' }),
+  MOONSHOT_API_KEY: Type.String({ default: '' }),
+  AZURE_API_KEY: Type.String({ default: '' }),
+  AZURE_API_BASE: Type.String({ default: '' }),
+  AZURE_API_VERSION: Type.String({ default: '' }),
   // Strix executable. Development uses the one on PATH; the worker image installs it with uv.
   STRIX_BIN: Type.String({ default: 'strix' }),
   // Each scan runs in its own directory below this one, so its strix_runs/ holds exactly one run.
